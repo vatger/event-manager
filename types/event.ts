@@ -13,6 +13,8 @@ export interface Event {
     registrations: number;
     status: "PLANNING" | "SIGNUP_OPEN" | "SIGNUP_CLOSED" | "ROSTER_PUBLISHED" | "DRAFT" | "CANCELLED";
     isSignedUp?: boolean;
+    /** Als N/A gemeldet („Ich bin nicht dabei“) */
+    isAbsent?: boolean;
     rosterlink?: string;
     firCode: string;
     responsibles: {

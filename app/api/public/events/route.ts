@@ -10,7 +10,8 @@ import { authOptions } from "@/lib/auth";
  *
  * Optional query param: ?userCID=<number>
  * When provided and the CID matches the authenticated session, each event
- * includes an `isSignedUp` field and the full signup count.
+ * includes an `isSignedUp` field, an `isAbsent` field (N/A-Meldung) and the
+ * full signup count.
  */
 export async function GET(req: Request) {
   if (!prisma) {
@@ -64,20 +65,30 @@ export async function GET(req: Request) {
 
     // Optionally resolve which events the authenticated user has signed up for
     let signedSet: Set<number> | null = null;
+    // N/A-Meldungen („Ich bin nicht dabei“) des Nutzers
+    let absentSet: Set<number> | null = null;
     if (trustedUserCID !== null) {
       const eventIds = events.map((e) => e.id);
       if (eventIds.length > 0) {
-        const signups = await prisma.eventSignup.findMany({
-          where: {
-            userCID: trustedUserCID,
-            eventId: { in: eventIds },
-            deletedAt: null,
-          },
-          select: { eventId: true },
-        });
+        const [signups, absences] = await Promise.all([
+          prisma.eventSignup.findMany({
+            where: {
+              userCID: trustedUserCID,
+              eventId: { in: eventIds },
+              deletedAt: null,
+            },
+            select: { eventId: true },
+          }),
+          prisma.eventAbsence.findMany({
+            where: { userCID: trustedUserCID, eventId: { in: eventIds } },
+            select: { eventId: true },
+          }),
+        ]);
         signedSet = new Set(signups.map((s) => s.eventId));
+        absentSet = new Set(absences.map((a) => a.eventId));
       } else {
         signedSet = new Set();
+        absentSet = new Set();
       }
     }
 
@@ -87,6 +98,7 @@ export async function GET(req: Request) {
       bannerUrl: bannerVisible ? event.bannerUrl : null,
       registrations: _count?.signups ?? 0,
       isSignedUp: signedSet !== null ? signedSet.has(event.id) : false,
+      isAbsent: absentSet !== null ? absentSet.has(event.id) : false,
     }));
 
     return NextResponse.json(result, { status: 200 });

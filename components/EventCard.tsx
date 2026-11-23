@@ -2,7 +2,7 @@
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, Check, Clock, MapPin, Users } from "lucide-react";
+import { ArrowRight, CalendarX2, Check, Clock, MapPin, Users } from "lucide-react";
 import Link from "next/link";
 import EventBanner from "@/components/Eventbanner";
 import { Event } from "@/types";
@@ -40,6 +40,8 @@ export default function EventCard({ event, showBanner }: EventCardProps) {
 
   const signupOpen = event.status === "SIGNUP_OPEN";
   const signedUp = event.isSignedUp === true;
+  // Eine Anmeldung hebt die N/A-Meldung auf – beides zugleich gibt es nicht
+  const absent = !signedUp && event.isAbsent === true;
   const registrationLabel = `${event.registrations} ${event.registrations === 1 ? "Anmeldung" : "Anmeldungen"}`;
 
   const controlIcon = signupOpen ? (
@@ -116,6 +118,12 @@ export default function EventCard({ event, showBanner }: EventCardProps) {
                 dabei
               </span>
             )}
+            {absent && (
+              <span className="ml-1 flex items-center gap-1 font-medium text-muted-foreground">
+                <CalendarX2 className="h-[14px] w-[14px]" />
+                nicht dabei
+              </span>
+            )}
           </span>
           <Link
             href={`/events/${event.id}`}
@@ -180,6 +188,12 @@ export default function EventCard({ event, showBanner }: EventCardProps) {
               <span className="flex items-center gap-1 text-success-800 dark:text-success-300">
                 <Check className="h-[14px] w-[14px]" />
                 dabei
+              </span>
+            )}
+            {absent && (
+              <span className="flex items-center gap-1 font-medium text-muted-foreground">
+                <CalendarX2 className="h-[14px] w-[14px]" />
+                nicht dabei
               </span>
             )}
           </span>
