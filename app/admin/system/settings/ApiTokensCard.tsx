@@ -35,7 +35,7 @@ interface ApiTokenRow {
   firCode: string | null;
   includeDrafts: boolean;
   createdByName: string | null;
-  createdByCID: number;
+  createdByCID: number | null;
   createdAt: string;
   expiresAt: string | null;
   lastUsedAt: string | null;
@@ -301,7 +301,7 @@ export default function ApiTokensCard() {
                       <TableCell className="text-xs">
                         {fmt(t.createdAt)}
                         <span className="block text-muted-foreground">
-                          {t.createdByName ?? `CID ${t.createdByCID}`}
+                          {t.createdByName ?? (t.createdByCID ? `CID ${t.createdByCID}` : "Gelöschter Nutzer")}
                         </span>
                       </TableCell>
                       <TableCell className="text-xs">{t.expiresAt ? fmt(t.expiresAt) : "unbegrenzt"}</TableCell>

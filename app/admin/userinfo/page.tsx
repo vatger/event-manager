@@ -46,7 +46,7 @@ interface StationStat {
 interface UserComment {
   id: number;
   userCID: number;
-  authorCID: number;
+  authorCID: number | null;
   comment: string;
   createdAt: string;
   updatedAt: string;
@@ -691,7 +691,7 @@ export default function UserInfoPage() {
                         <p className="text-sm whitespace-pre-wrap">{c.comment}</p>
                         <div className="flex items-center justify-between text-[11px] text-muted-foreground">
                           <span>
-                            {c.author?.name ?? `CID ${c.authorCID}`} · {format(new Date(c.createdAt), 'dd.MM.yyyy HH:mm', { locale: de })}
+                            {c.author?.name ?? (c.authorCID ? `CID ${c.authorCID}` : "Gelöschter Nutzer")} · {format(new Date(c.createdAt), 'dd.MM.yyyy HH:mm', { locale: de })}
                           </span>
                           {session?.user?.cid && (Number(session.user.cid) === c.authorCID || isFIRLead() || isVATGERLead()) && (
                             <div className="flex gap-1">

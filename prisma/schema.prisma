@@ -458,8 +458,9 @@ model CalendarBlockedDate {
   endTime     String? // Format: "HH:mm" (e.g., "18:00")
   reason      String
   description String?
-  createdById Int
-  createdBy   User     @relation("BlockedDateCreator", fields: [createdById], references: [id])
+  // null, wenn der Ersteller gelöscht wurde (DSGVO)
+  createdById Int?
+  createdBy   User?    @relation("BlockedDateCreator", fields: [createdById], references: [id], onDelete: SetNull)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
@@ -633,7 +634,8 @@ model EventTask {
 model UserComment {
   id        Int      @id @default(autoincrement())
   userCID   Int
-  authorCID Int
+  // null, wenn der Verfasser gelöscht wurde (DSGVO) – die Notiz bleibt
+  authorCID Int?
   // Bis zu 2000 Zeichen (lib/users/userComments) – ohne @db.Text wäre das
   // in MySQL ein VARCHAR(191), und längere RMKs scheiterten beim Speichern.
   comment   String @db.Text
@@ -641,7 +643,7 @@ model UserComment {
   updatedAt DateTime @updatedAt
 
   user   User @relation("CommentTarget", fields: [userCID], references: [cid], onDelete: Cascade)
-  author User @relation("CommentAuthor", fields: [authorCID], references: [cid], onDelete: Cascade)
+  author User? @relation("CommentAuthor", fields: [authorCID], references: [cid], onDelete: SetNull)
 
   @@index([userCID])
   @@index([authorCID])
@@ -715,7 +717,8 @@ model ApiToken {
   firCode      String? @db.VarChar(8)
   // Darf auch Entwürfe (Status DRAFT) sehen
   includeDrafts Boolean  @default(false)
-  createdByCID Int
+  // null, wenn der Ersteller gelöscht wurde (DSGVO)
+  createdByCID Int?
   createdAt    DateTime  @default(now())
   expiresAt    DateTime?
   lastUsedAt   DateTime?

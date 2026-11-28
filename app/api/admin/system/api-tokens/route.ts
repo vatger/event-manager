@@ -51,13 +51,13 @@ export async function GET() {
       revokedAt: true,
     },
   });
-  const cids = [...new Set(tokens.map((t) => t.createdByCID))];
+  const cids = [...new Set(tokens.map((t) => t.createdByCID).filter((c): c is number => c !== null))];
   const users = await prisma.user.findMany({ where: { cid: { in: cids } }, select: { cid: true, name: true } });
   const nameByCid = new Map(users.map((u) => [u.cid, u.name]));
 
   return NextResponse.json(
     {
-      tokens: tokens.map((t) => ({ ...t, createdByName: nameByCid.get(t.createdByCID) ?? null })),
+      tokens: tokens.map((t) => ({ ...t, createdByName: t.createdByCID === null ? null : nameByCid.get(t.createdByCID) ?? null })),
     },
     { headers: { "Cache-Control": "no-store" } }
   );
