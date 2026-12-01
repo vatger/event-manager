@@ -119,7 +119,7 @@ export default function EventCard({ event, showBanner }: EventCardProps) {
               </span>
             )}
             {absent && (
-              <span className="ml-1 flex items-center gap-1 font-medium text-muted-foreground">
+              <span className="ml-1 flex items-center gap-1 font-medium text-muted-foreground text-red-300">
                 <CalendarX2 className="h-[14px] w-[14px]" />
                 nicht dabei
               </span>
@@ -191,9 +191,9 @@ export default function EventCard({ event, showBanner }: EventCardProps) {
               </span>
             )}
             {absent && (
-              <span className="flex items-center gap-1 font-medium text-muted-foreground">
+              <span className="flex items-center gap-1 font-medium text-muted-foreground text-red-300">
                 <CalendarX2 className="h-[14px] w-[14px]" />
-                nicht dabei
+                N/A
               </span>
             )}
           </span>
