@@ -2,14 +2,26 @@ import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { getSessionUser } from "@/lib/getSessionUser";
 import { canReportAbsence, normalizeAbsenceReason } from "@/lib/events/eventAbsence";
+import { isEligibleForEvent } from "@/lib/events/absenceEligibility";
 
 /**
  * Eigene „Ich bin nicht dabei“-Meldung zu einem Event.
  *
  * GET: Stand lesen. PUT: melden (optional mit Grund). DELETE: zurücknehmen.
  * Wer aktiv angemeldet ist, muss sich zuerst abmelden – beides zugleich
- * ergäbe keinen Sinn.
+ * ergäbe keinen Sinn. Melden darf nur, wer bei dem Event mit seinen
+ * Freigaben grundsätzlich mithelfen könnte (siehe absenceEligibility).
  */
+
+/** Freigaben prüfen; null, wenn das gerade nicht geht (z. B. Datahub nicht erreichbar) */
+async function eligibility(cid: number, event: { airports: unknown; firCode: string | null }) {
+  try {
+    return await isEligibleForEvent(cid, event);
+  } catch (err) {
+    console.error("[Absence] Freigaben konnten nicht geprüft werden", err);
+    return null;
+  }
+}
 
 async function context(params: Promise<{ eventId: string }>) {
   const user = await getSessionUser();
@@ -21,7 +33,7 @@ async function context(params: Promise<{ eventId: string }>) {
   }
   const event = await prisma.event.findUnique({
     where: { id },
-    select: { id: true, status: true, endTime: true },
+    select: { id: true, status: true, endTime: true, airports: true, firCode: true },
   });
   if (!event || event.status === "DRAFT") {
     return { error: NextResponse.json({ error: "Event nicht gefunden" }, { status: 404 }) };
@@ -40,7 +52,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ eventId
     absent: !!absence,
     reason: absence?.reason ?? null,
     since: absence?.createdAt ?? null,
-    canReport: canReportAbsence(ctx.event),
+    // Nur zeigen, wenn Melden auch angenommen würde
+    canReport: canReportAbsence(ctx.event) && (await eligibility(ctx.cid, ctx.event)) === true,
   });
 }
 
@@ -53,6 +66,20 @@ export async function PUT(req: Request, { params }: { params: Promise<{ eventId:
   }
   if (!canReportAbsence(ctx.event)) {
     return NextResponse.json({ error: "Für dieses Event ist das nicht mehr möglich." }, { status: 409 });
+  }
+
+  const eligible = await eligibility(ctx.cid, ctx.event);
+  if (eligible === null) {
+    return NextResponse.json(
+      { error: "Deine Freigaben können gerade nicht geprüft werden. Bitte versuche es später erneut." },
+      { status: 503 }
+    );
+  }
+  if (!eligible) {
+    return NextResponse.json(
+      { error: "N/A melden kann nur, wer für dieses Event die passenden Freigaben hat." },
+      { status: 403 }
+    );
   }
 
   const body = await req.json().catch(() => ({}));
