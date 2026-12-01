@@ -1,7 +1,13 @@
+# Node-Version für alle Stufen. Nur LTS-Linien mit Sicherheitsupdates
+# verwenden (20.x ist seit April 2026 ohne Updates). Mindestens 24.22.3
+# wegen der Node.js-Sicherheitsupdates vom November 2026; gebaut wird mit
+# "docker build --pull", damit immer der aktuelle Patch-Stand kommt.
+ARG NODE_IMAGE=node:24-slim
+
 # ===============================
 # 1. Dependencies Stage (Production only)
 # ===============================
-FROM node:20-slim AS deps
+FROM ${NODE_IMAGE} AS deps
 WORKDIR /app
 
 # System dependencies für Prisma + Sharp
@@ -32,7 +38,7 @@ RUN npm rebuild sharp
 # ===============================
 # 2. Build Stage (mit ALLEN Dependencies)
 # ===============================
-FROM node:20-slim AS builder
+FROM ${NODE_IMAGE} AS builder
 WORKDIR /app
 
 # Build dependencies
@@ -59,7 +65,7 @@ RUN npm run build
 # ===============================
 # 3. Runtime Stage (Production)
 # ===============================
-FROM node:20-slim AS runner
+FROM ${NODE_IMAGE} AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
