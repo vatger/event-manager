@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { scheduleSignupOpenNotification } from "@/lib/airportSubscriptions/notify";
 import { logEventActivity } from "@/lib/events/eventActivity";
 import { statusLabel } from "@/lib/events/eventActivityFormat";
 import { z } from "zod";
@@ -179,6 +180,9 @@ export async function POST(req: Request) {
       action: "event_created",
       summary: `Event angelegt (${statusLabel(event.status)})`,
     });
+
+    // Direkt mit offener Anmeldung angelegt: Flughafen-Abonnenten informieren.
+    scheduleSignupOpenNotification(event.id, event.status);
 
     return NextResponse.json(event, { status: 201 });
   } catch (err) {

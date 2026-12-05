@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { Switch } from "@/components/ui/switch";
-import { Settings } from "lucide-react";
+import { MapPin, Settings } from "lucide-react";
+import AirportSubscriptionsDialog from "@/components/airportSubscriptions/AirportSubscriptionsDialog";
 import { toast } from "sonner";
 import { useUserSettings } from "@/lib/stores/userSettingsStore";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu";
@@ -11,6 +12,7 @@ import { Button } from "../ui/button";
 export default function EmailNotificationToggle() {
   const { emailNotificationsEnabled, setEmailNotifications } = useUserSettings();
   const [loading, setLoading] = useState(emailNotificationsEnabled === null);
+  const [airportsOpen, setAirportsOpen] = useState(false);
 
   useEffect(() => {
     if (emailNotificationsEnabled !== null) return; // schon geladen
@@ -44,6 +46,7 @@ export default function EmailNotificationToggle() {
   if (emailNotificationsEnabled === null) return null; // Noch nicht geladen
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
@@ -70,7 +73,14 @@ export default function EmailNotificationToggle() {
           </span>
           <Switch checked disabled/>
         </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => setAirportsOpen(true)}>
+          <MapPin className="mr-2 h-4 w-4" />
+          <span className="text-sm">Meine Flughäfen …</span>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    <AirportSubscriptionsDialog open={airportsOpen} onOpenChange={setAirportsOpen} />
+    </>
   );
 }

@@ -56,6 +56,7 @@ export async function exportUserData(cid: number) {
     apiTokensCreated,
     blockedDatesCreated,
     eventsCreated,
+    airportSubscriptions,
   ] = await Promise.all([
     prisma.eventSignup.findMany({
       where: { userCID: cid },
@@ -195,6 +196,7 @@ export async function exportUserData(cid: number) {
     user
       ? prisma.event.findMany({ where: { createdById: user.id }, select: { id: true, name: true, startTime: true } })
       : Promise.resolve([]),
+    prisma.airportSubscription.findMany({ where: { userCID: cid }, select: { icao: true, createdAt: true } }),
   ]);
 
   const collections = {
@@ -234,6 +236,7 @@ export async function exportUserData(cid: number) {
     apiTokensCreated,
     blockedDatesCreated,
     eventsCreated,
+    airportSubscriptions,
   };
 
   const hasData = !!user || Object.values(collections).some((list) => list.length > 0);
@@ -465,6 +468,7 @@ export async function deleteUserData(cid: number): Promise<GdprDeletionResult> {
         ["weeklyManagerRoles", () => tx.weeklyEventManager.deleteMany({ where: { userCID: cid } })],
         ["cptResponsibilities", () => tx.cptResponsible.deleteMany({ where: { userCID: cid } })],
         ["notifications", () => tx.notification.deleteMany({ where: { userCID: cid } })],
+        ["airportSubscriptions", () => tx.airportSubscription.deleteMany({ where: { userCID: cid } })],
         ["commentsAboutUser", () => tx.userComment.deleteMany({ where: { userCID: cid } })],
         ["trainingEndorsements", () => tx.trainingEndorsementCache.deleteMany({ where: { userCID: cid } })],
         ["trainingSolos", () => tx.trainingSoloCache.deleteMany({ where: { userCID: cid } })],

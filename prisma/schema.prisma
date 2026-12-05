@@ -70,6 +70,8 @@ model User {
 
   commentsReceived    UserComment[]         @relation("CommentTarget")
   commentsWritten     UserComment[]         @relation("CommentAuthor")
+
+  airportSubscriptions AirportSubscription[]
 }
 
 model FIR {
@@ -96,6 +98,10 @@ model Event {
   airports        Json // Array of ICAO codes
   signupDeadline  DateTime?
   signupReminderSent Boolean @default(false) // Whether 1-day-before reminder was sent to signed-up users
+  // Flughafen-Abos: wann die Abonnenten über den Anmeldestart bzw. den nahen
+  // Anmeldeschluss informiert wurden (null = noch nicht). Verhindert Doppelungen.
+  subscribersSignupNotifiedAt   DateTime?
+  subscribersDeadlineNotifiedAt DateTime?
   signupSlotMinutes Int?      @default(30) // Duration of signup availability slots in minutes (15 or 30)
   staffedStations Json? // Array of Callsigns
   status          EventStatus @default(PLANNING)
@@ -743,4 +749,20 @@ model EventAbsence {
 
   @@unique([eventId, userCID])
   @@index([eventId])
+}
+
+// Flughafen-Abo: Lotsen wählen die Flughäfen, an denen sie oft lotsen, und
+// werden benachrichtigt, wenn dort ein Event in die Anmeldung geht – und kurz
+// vor Anmeldeschluss noch einmal, solange sie weder angemeldet sind noch
+// „nicht dabei“ gemeldet haben.
+model AirportSubscription {
+  id        Int      @id @default(autoincrement())
+  userCID   Int
+  icao      String   @db.VarChar(4)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userCID], references: [cid], onDelete: Cascade)
+
+  @@unique([userCID, icao])
+  @@index([icao])
 }

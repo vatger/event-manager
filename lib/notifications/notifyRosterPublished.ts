@@ -40,7 +40,7 @@ export async function notifyRosterPublished(eventId: number) {
         link_url: `${process.env.NEXTAUTH_URL}/events/${event.id}`,
         ...(isEmailNotifEnabled ? {} : { via: "board.ping" }),
       };
-      fetch(`${process.env.VATGER_API}/${s.user.cid}/send_notification`, {
+      return fetch(`${process.env.VATGER_API}/${s.user.cid}/send_notification`, {
         method: "POST",
         headers: {
           "Authorization": `Bearer ${VATGER_API_TOKEN}`,

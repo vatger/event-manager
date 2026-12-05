@@ -17,6 +17,7 @@ import { denyMissing, getEventCapabilities } from "@/lib/events/eventAccess";
 import { changedFields, requiredCapabilities, type EventStatus } from "@/lib/events/eventChangeRules";
 import { invalidateSignupTable } from "@/lib/cache/signupTableCache";
 import { getSessionUser } from "@/lib/getSessionUser";
+import { scheduleSignupOpenNotification } from "@/lib/airportSubscriptions/notify";
 
 // --- Validation Schema für Events ---
 const eventSchema = z.object({
@@ -180,6 +181,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ even
     event.staffedStations,
   );
   if (bookingTrigger) scheduleEventBookingSync(Number(eventId), bookingTrigger);
+
+  // Flughafen-Abonnenten informieren, sobald die Anmeldung offen ist.
+  scheduleSignupOpenNotification(event.id, event.status);
 
   // Beim Absagen die geblockten Stationen wieder freigeben, sofern das im
   // Dialog bestätigt wurde. Ein Fehler darf die Absage nicht verhindern.
@@ -355,6 +359,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ ev
       updatedEvent.staffedStations,
     );
     if (bookingTrigger) scheduleEventBookingSync(id, bookingTrigger);
+    scheduleSignupOpenNotification(id, updatedEvent.status);
 
     // Beim Absagen die geblockten Stationen wieder freigeben, sofern das im
     // Dialog bestätigt wurde. Ein Fehler darf die Absage nicht verhindern.

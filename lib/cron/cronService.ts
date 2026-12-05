@@ -9,6 +9,7 @@ import { checkEventSignupReminders } from './eventSignupReminderJob'
 import { checkTaskDeadlines } from './taskDeadlineJob'
 import { syncUpcomingWeeklyBookings } from './weeklyBookingSyncJob'
 import { checkCptReminders } from './cptReminderJob'
+import { runAirportSubscriptionJob } from '@/lib/airportSubscriptions/notify'
 
 let isInitialized = false
 
@@ -85,6 +86,14 @@ const CRON_JOBS = [
     envVar: 'CPT_REMINDER_CRON',
     defaultSchedule: '0 8 * * *',
     handler: checkCptReminders,
+  },
+  {
+    name: 'airport_subscription_notify',
+    displayName: 'Flughafen-Abos',
+    description: 'Erinnert Abonnenten eines Flughafens 48h vor Anmeldeschluss, wenn sie weder angemeldet sind noch abgesagt haben, und holt verpasste Nachrichten zum Anmeldestart nach',
+    envVar: 'AIRPORT_SUBSCRIPTION_CRON',
+    defaultSchedule: '15 * * * *',
+    handler: runAirportSubscriptionJob,
   },
 ] as const
 

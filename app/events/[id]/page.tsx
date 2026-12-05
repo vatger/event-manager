@@ -27,6 +27,7 @@ import EventBanner from "@/components/Eventbanner";
 import { Event } from "@/types";
 import StaffedStations from "@/components/StaffedStations";
 import PublicRoster from "./_components/PublicRoster";
+import EventAirportSubscribe from "@/components/airportSubscriptions/EventAirportSubscribe";
 import { useUser,  } from "@/hooks/useUser";
 import RichText from "@/components/RichText";
 import { cn } from "@/lib/utils";
@@ -267,6 +268,8 @@ export default function EventPage() {
           {/* Vollbild: derselbe Plan ohne den Rest der Seite. Bei einem Event
               über viele Stationen ist die Kartenbreite schnell zu eng, und
               dort steht der Plan allein auf der Seite. */}
+
+          {session && event.status !== "CANCELLED" && <EventAirportSubscribe airports={eventAirports} />}
 
           {isEventFirTeamMember(event.firCode) && (
             <Link
