@@ -5,12 +5,12 @@
  * Zwei Wege führen hier her:
  *
  *  - **Weeklys**: die zu besetzenden Stationen werden automatisch und weit im
- *    Voraus auf die Event-Kennung (`VATGER_EVENT_BOOKING_CID`) geblockt und
+ *    Voraus auf die VATGER-Eventleitung geblockt (siehe getBlockingCid) und
  *    bleiben es dauerhaft – unabhängig von einer Einteilung oder deren
  *    Veröffentlichung.
  *  - **Unregelmäßige Events**: mit dem Öffnen der Anmeldung werden die als
  *    "zu besetzen" eingetragenen Stationen geblockt. Diese Buchungen laufen
- *    auf die in `VATGER_EVENT_BOOKING_CID` hinterlegte Event-Kennung.
+ *    ebenfalls auf die VATGER-Eventleitung.
  *    Verwaltet wird der Stand im Stationen-Tab der Eventbearbeitung.
  *
  * Grundlage ist immer eine Referenz (`eventmanager:event:<id>` bzw.
@@ -213,18 +213,26 @@ export function weeklyOccurrenceTimeframe(
 }
 
 /**
- * Die VATSIM ID, auf die geblockt wird, solange keine Einteilung feststeht.
+ * Die VATSIM ID, auf die geblockt wird: die VATGER-Eventleitung.
+ *
+ * Sind mehrere eingetragen, zählt die zuerst eingetragene. So bleibt die ID
+ * stabil, wenn jemand dazukommt; erst wenn diese Person ausgetragen wird,
+ * wandern die Buchungen beim nächsten Abgleich auf die nächste.
+ * null, wenn niemand eingetragen ist.
  */
-export function getBlockingCid(): number | null {
-  const cid = Number(process.env.VATGER_EVENT_BOOKING_CID);
-  return Number.isInteger(cid) && cid > 0 ? cid : null;
+export async function getBlockingCid(): Promise<number | null> {
+  const leader = await prisma.vATGERLeitung.findFirst({
+    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    select: { userCID: true },
+  });
+  return leader?.userCID ?? null;
 }
 
 /**
  * Synchronisiert die Buchungen einer Weekly-Instanz.
  *
  * Die Stationen werden bereits geblockt, sobald die Instanz feststeht – also
- * lange vor dem Roster – und bleiben dauerhaft auf die Event-Kennung
+ * lange vor dem Roster – und bleiben dauerhaft auf die VATGER-Eventleitung
  * geblockt. Eine Einteilung oder deren Veröffentlichung ändert daran nichts.
  *
  * Instanzen eines deaktivierten Weeklys werden wieder freigegeben, Instanzen
@@ -262,10 +270,10 @@ export async function syncWeeklyOccurrenceBookings(occurrenceId: number): Promis
     return releaseBookings(reference);
   }
 
-  const blockingCid = getBlockingCid();
+  const blockingCid = await getBlockingCid();
   if (!blockingCid) {
     return emptyResult(reference, {
-      skipped: "Es ist keine VATSIM ID für Blockbuchungen hinterlegt (VATGER_EVENT_BOOKING_CID).",
+      skipped: "Es ist keine VATGER-Eventleitung eingetragen, auf die geblockt werden kann.",
     });
   }
 
@@ -334,9 +342,8 @@ export function scheduleWeeklyBookingSync(occurrenceId: number, trigger: string)
 
 /**
  * Gleicht die Buchungen eines unregelmäßigen Events mit den als "zu besetzen"
- * eingetragenen Stationen ab. Ohne konfigurierte Event-Kennung
- * (`VATGER_EVENT_BOOKING_CID`) ist das nicht möglich, weil jede Buchung auf
- * der Homepage eine VATSIM ID braucht.
+ * eingetragenen Stationen ab. Ohne eingetragene VATGER-Eventleitung ist das
+ * nicht möglich, weil jede Buchung auf der Homepage eine VATSIM ID braucht.
  */
 export async function syncEventStationBookings(eventId: number): Promise<BookingSyncResult> {
   const reference = eventBookingReference(eventId);
@@ -354,10 +361,10 @@ export async function syncEventStationBookings(eventId: number): Promise<Booking
     return emptyResult(reference, { skipped: "Das Event liegt in der Vergangenheit." });
   }
 
-  const blockingCid = getBlockingCid();
+  const blockingCid = await getBlockingCid();
   if (!blockingCid) {
     return emptyResult(reference, {
-      skipped: "Es ist keine VATSIM ID für Event-Blockbuchungen hinterlegt (VATGER_EVENT_BOOKING_CID).",
+      skipped: "Es ist keine VATGER-Eventleitung eingetragen, auf die geblockt werden kann.",
     });
   }
 

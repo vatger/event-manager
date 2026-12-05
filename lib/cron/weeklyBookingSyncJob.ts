@@ -6,7 +6,7 @@ import { isBookingApiConfigured } from "@/lib/bookings/vatgerBookingClient";
  * Blockt die Stationen der anstehenden Weeklys auf der VATGER Homepage.
  *
  * Der Job greift weit im Voraus: sobald eine Instanz im Zeitfenster liegt,
- * werden ihre zu besetzenden Stationen auf die Event-Kennung geblockt und
+ * werden ihre zu besetzenden Stationen auf die VATGER-Eventleitung geblockt und
  * bleiben es dauerhaft – unabhängig von Roster oder Einteilung.
  *
  * Dieser Job fängt Fälle ab, in denen die Buchung noch fehlt oder abweicht –

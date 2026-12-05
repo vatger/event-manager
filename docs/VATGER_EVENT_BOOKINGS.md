@@ -12,14 +12,14 @@ benachrichtigt.
 
 | Eventtyp             | Auslöser                              | Gebucht wird auf                                  |
 | -------------------- | ------------------------------------- | -------------------------------------------------- |
-| Weekly               | automatisch, weit im Voraus           | dauerhaft die Event-Kennung aus `VATGER_EVENT_BOOKING_CID` |
-| Unregelmäßiges Event | automatisch beim Öffnen der Anmeldung | die Event-Kennung aus `VATGER_EVENT_BOOKING_CID`                       |
+| Weekly               | automatisch, weit im Voraus           | dauerhaft die VATGER-Eventleitung (erste eingetragene) |
+| Unregelmäßiges Event | automatisch beim Öffnen der Anmeldung | die VATGER-Eventleitung (erste eingetragene)            |
 
 ### Weeklys
 
 Geblockt wird, sobald ein Termin im Zeitfenster des Cronjobs liegt – also
 lange bevor überhaupt ein Roster existiert. Die Buchungen laufen dauerhaft auf
-die Event-Kennung, damit die Stationen niemand anders wegbucht. Eine
+die VATGER-Eventleitung, damit die Stationen niemand anders wegbucht. Eine
 Einteilung oder deren Veröffentlichung ändert daran nichts – die Station wird
 zu keinem Zeitpunkt auf die VATSIM ID eines einzelnen Lotsen umgebucht.
 
@@ -37,8 +37,8 @@ wegbuchbar sein. Solange das Event in `PLANNING` oder `DRAFT` steht, passiert
 nichts.
 
 Geblockt werden die im Event als **zu besetzen** eingetragenen Stationen
-(`staffedStations`), für die gesamte Eventdauer auf die konfigurierte
-Event-Kennung – eine Einteilung gibt es zu dem Zeitpunkt ja noch nicht. Sind
+(`staffedStations`), für die gesamte Eventdauer auf die
+VATGER-Eventleitung – eine Einteilung gibt es zu dem Zeitpunkt ja noch nicht. Sind
 im Event keine Stationen hinterlegt, greifen die im Roster bestätigten
 Stationen.
 
@@ -64,7 +64,6 @@ wird.
 ```env
 VATGER_BOOKING_API=https://vatsim-germany.org/api/booking/event
 VATGER_BOOKING_API_TOKEN=
-VATGER_EVENT_BOOKING_CID=
 WEEKLY_BOOKING_SYNC_CRON=0 * * * *
 WEEKLY_BOOKING_SYNC_HORIZON_DAYS=60
 ```
@@ -76,9 +75,11 @@ WEEKLY_BOOKING_SYNC_HORIZON_DAYS=60
 - `VATGER_BOOKING_API_TOKEN` – ein API-Token der Homepage mit den Route-IDs
   `booking.event.index`, `booking.event.create` und `booking.event.delete`.
   Ohne eigenen Wert wird `VATGER_API_TOKEN` verwendet.
-- `VATGER_EVENT_BOOKING_CID` – die VATSIM ID, auf die alle Blockbuchungen
-  laufen. Ohne diesen Wert werden keine Buchungen vorgenommen; das wird im
-  Ergebnis gemeldet.
+- Gebucht wird auf die **VATGER-Eventleitung** (Systemeinstellungen → VATGER
+  Leitung). Sind mehrere Personen eingetragen, zählt die zuerst eingetragene.
+  Wird sie ausgetragen, laufen die Buchungen beim nächsten Abgleich auf die
+  nächste. Ist niemand eingetragen, wird nicht gebucht; das wird im Ergebnis
+  gemeldet. (Früher: `VATGER_EVENT_BOOKING_CID` – wird nicht mehr gelesen.)
 - `WEEKLY_BOOKING_SYNC_HORIZON_DAYS` – wie weit im Voraus geblockt wird. Die
   Voreinstellung von 60 Tagen entspricht dem Zeitraum, in dem sich Stationen
   auf der Homepage auch von Hand buchen lassen.
