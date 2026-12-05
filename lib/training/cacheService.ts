@@ -34,8 +34,12 @@ function requireEnv(name: string): string {
   return v
 }
 
-/** Wartezeit vor dem 2. und 3. Versuch */
-const RETRY_DELAYS_MS = [3_000, 10_000]
+/**
+ * Wartezeit vor dem 2. und 3. Versuch. Bewusst lang: Nach dem 504 des Proxys
+ * rechnet das Trainingssystem weiter und füllt seinen Moodle-Cache (10 min).
+ * Erst wenn es damit fertig ist, kommt die nächste Anfrage schnell durch.
+ */
+const RETRY_DELAYS_MS = [30_000, 90_000]
 /** Einzelner Versuch; der Proxy des Trainingssystems bricht meist schon vorher mit 504 ab */
 const REQUEST_TIMEOUT_MS = 60_000
 
@@ -61,7 +65,7 @@ function describeError(err: unknown): string {
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 
 /**
- * Holt eine Liste vom Trainingssystem, mit bis zu zwei Wiederholungen.
+ * Holt eine Liste vom Trainingssystem, mit bis zu zwei Wiederholungen (nach 30 s und 90 s).
  *
  * Die Familiarisierungen prüfen dort seit den Subfamiliarisierungen bei jedem
  * Aufruf Moodle-Abschlüsse; mit kaltem Moodle-Cache läuft das in den 504 des
