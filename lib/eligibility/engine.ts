@@ -88,7 +88,7 @@ export class EligibilityEngine {
    *
    * @param user    - CID and numeric VATSIM rating value
    * @param policy  - Airport policy (tier1, AFIS, s1Twr, etc.)
-   * @param data    - Pre-loaded training + mock roster/course data
+   * @param data    - Pre-loaded training + Login-Monitor data
    * @returns EligibilityResult with maxAllowedGroup, restrictions, and per-level debug info
    */
   static evaluate(

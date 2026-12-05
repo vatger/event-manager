@@ -53,7 +53,7 @@ export async function POST(req: Request) {
 
   const rating = getRatingValue(user.rating) ?? 0;
   const policy = await buildAirportPolicy(airport, fir);
-  const data = await loadEligibilityData(cid, policy);
+  const data = await loadEligibilityData({ userCID: cid, rating }, policy);
   const result = EligibilityEngine.evaluate({ userCID: cid, rating }, policy, data);
 
   return NextResponse.json({
@@ -67,8 +67,9 @@ export async function POST(req: Request) {
       famsForFir: data.famsForFir,
       isOnRoster: data.isOnRoster,
       isS1TheoryOnly: data.isS1TheoryOnly,
-      t2AfisEndorsements: data.t2AfisEndorsements,
+      afisEndorsement: data.afisEndorsement,
       missingCourses: data.missingCourses,
+      sources: data.sources,
     },
     result,
   });

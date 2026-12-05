@@ -39,9 +39,26 @@ interface EligibilityData {
   famsForFir: string[];
   isOnRoster: boolean;
   isS1TheoryOnly: boolean;
-  t2AfisEndorsements: string[];
+  afisEndorsement: "granted" | "missing" | "unknown" | "notRequired";
   missingCourses: Record<string, string[]>;
+  sources: Record<"roster" | "courses" | "afis", DataSourceStatus>;
 }
+
+type DataSourceStatus = "live" | "disabled" | "unavailable" | "notRequired";
+
+const SOURCE_LABEL: Record<DataSourceStatus, string> = {
+  live: "Login-Monitor",
+  disabled: "nicht konfiguriert",
+  unavailable: "nicht erreichbar",
+  notRequired: "nicht nötig",
+};
+
+const AFIS_LABEL: Record<EligibilityData["afisEndorsement"], string> = {
+  granted: "vorhanden",
+  missing: "fehlt",
+  unknown: "nicht verifiziert",
+  notRequired: "nicht nötig",
+};
 
 interface DebugResult {
   user: {
@@ -260,6 +277,7 @@ export default function EndorsementDebugCard() {
                   {data.eligibilityData.isOnRoster
                     ? " · Im Roster ✓"
                     : " · Nicht im Roster ✗"}
+                  {data.eligibilityData.isS1TheoryOnly ? " · S1-Theory-Roster" : ""}
                 </p>
               </div>
               <div>
@@ -285,6 +303,21 @@ export default function EndorsementDebugCard() {
               </div>
             )}
 
+            {/* Login-Monitor */}
+            <div className="space-y-1">
+              <SectionLabel>Datenquellen</SectionLabel>
+              <p className="text-xs text-muted-foreground">
+                Roster: {SOURCE_LABEL[data.eligibilityData.sources.roster]} · Kurse:{" "}
+                {SOURCE_LABEL[data.eligibilityData.sources.courses]} · AFIS:{" "}
+                {SOURCE_LABEL[data.eligibilityData.sources.afis]}
+              </p>
+              {Object.entries(data.eligibilityData.missingCourses).map(([level, names]) => (
+                <p key={level} className="text-xs text-amber-600">
+                  • {level}: {names.join(", ")}
+                </p>
+              ))}
+            </div>
+
             {/* Endorsements & Fams */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -292,10 +325,10 @@ export default function EndorsementDebugCard() {
                 <TagList items={data.eligibilityData.endorsements} emptyText="Keine" />
                 <SectionLabel>T1 Endorsements (alle)</SectionLabel>
                 <TagList items={data.eligibilityData.allEndorsements} emptyText="Keine" />
-                {data.eligibilityData.t2AfisEndorsements.length > 0 && (
+                {data.policy.requiresAfis && (
                   <>
-                    <SectionLabel>T2 / AFIS Endorsements</SectionLabel>
-                    <TagList items={data.eligibilityData.t2AfisEndorsements} />
+                    <SectionLabel>AFIS Endorsement</SectionLabel>
+                    <p className="text-xs">{AFIS_LABEL[data.eligibilityData.afisEndorsement]}</p>
                   </>
                 )}
               </div>

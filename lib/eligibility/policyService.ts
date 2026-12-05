@@ -24,9 +24,13 @@ export async function buildAirportPolicy(airport: string, fir?: string): Promise
   const twr = airportStations.find((s) => s.group === 'TWR');
 
   const isTier1 = airportStations.some((s) => s.group === 'TWR' && s.gcapStatus === '1');
-  const requiresAfis = airportStations.some(
+  const afisStations = airportStations.filter(
     (s) => (s.group === 'TWR' || s.group === 'GND') && s.gcapStatus === 'AFIS'
   );
+  const requiresAfis = afisStations.length > 0;
+  const afisStationEntry = afisStations.find((s) => s.group === 'TWR') ?? afisStations[0];
+  const afisStation = afisStationEntry?.callsign;
+  const afisLevel = afisStationEntry?.group as AirportLevel | undefined;
   const s1TwrAllowed = twr?.s1Twr === true;
 
   // Determine the lowest level that carries gcapStatus === "1" so that "full T1" airports
@@ -68,6 +72,8 @@ export async function buildAirportPolicy(airport: string, fir?: string): Promise
     isTier1,
     tier1RequiredFrom,
     requiresAfis,
+    afisStation,
+    afisLevel,
     s1TwrAllowed,
     s1TheoryMaxLevel,
   };

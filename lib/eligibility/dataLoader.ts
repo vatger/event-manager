@@ -4,22 +4,32 @@ import {
   getCachedUserSolos,
 } from '@/lib/training/cacheService';
 import { EndorsementService } from '@/lib/endorsements/endorsementService';
-import { AirportLevel, AirportPolicy, EligibilityData, LEVEL_ORDER } from './types';
-import { getIncompleteCourseNames } from './courseService';
+import { getRosterStatus } from '@/lib/loginMonitor/client';
+import { AirportPolicy, DataSourceStatus, EligibilityData } from './types';
+import { getMissingCoursesByLevel } from './courseService';
+import { getAfisEndorsementStatus } from './afisService';
 
 /**
  * Load all data needed by the eligibility engine.
- * Real data: T1 endorsements, solos, familiarizations (from training cache), required courses.
- * The mock APIs will be replaced once real endpoints are available.
+ *  - Training-Cache: T1-Endorsements, Solos, Familiarisierungen
+ *  - Login-Monitor: Roster, S1-Theory-Roster, Moodle-Kurse, AFIS-Endorsement
+ *
+ * Ist der Login-Monitor nicht konfiguriert oder nicht erreichbar, gelten die
+ * großzügigen Standardwerte (im Roster, kein Theory-Roster, keine fehlenden
+ * Kurse, AFIS unbekannt). `sources` hält fest, was tatsächlich geprüft wurde.
  */
 export async function loadEligibilityData(
-  userCID: number,
+  user: { userCID: number; rating: number },
   policy: AirportPolicy
 ): Promise<EligibilityData> {
-  const [allEndorsements, rawSolos, rawFams] = await Promise.all([
+  const { userCID } = user;
+  const [allEndorsements, rawSolos, rawFams, roster, courses, afis] = await Promise.all([
     getCachedUserEndorsements(userCID),
     getCachedUserSolos(userCID),
     getCachedUserFamiliarizations(userCID),
+    getRosterStatus(userCID),
+    getMissingCoursesByLevel(policy.airport, userCID),
+    getAfisEndorsementStatus(user, policy),
   ]);
 
   const endorsements = EndorsementService.getEndorsementsForAirport(
@@ -37,29 +47,9 @@ export async function loadEligibilityData(
   const famsMap = (rawFams as { familiarizations: Record<string, string[]> }).familiarizations ?? {};
   const famsForFir: string[] = policy.fir ? (famsMap[policy.fir] ?? []) : [];
 
-  // --- Mock APIs (wating for endpints of real data) ---
-
-  // Mock: user is always considered to be on the roster
-  const isOnRoster = true;
-
-  // Mock: no user is on the S1-theory-only roster
-  const isS1TheoryOnly = false;
-
-  // Mock: no T2/AFIS endorsements available yet
-  const t2AfisEndorsements: string[] = [];
-
-  // Required courses: fetch from VATGER Datahub and check moodle completion per level.
-  // Callsign for DEL/GND/TWR/APP is "${airport}_${level}";
-  const missingCourses: Partial<Record<AirportLevel, string[]>> = {};
-  await Promise.all(
-    LEVEL_ORDER.map(async (level) => {
-      const callsign =`${policy.airport}_${level}`;
-      const incomplete = await getIncompleteCourseNames(callsign, userCID);
-      if (incomplete.length > 0) {
-        missingCourses[level] = incomplete;
-      }
-    })
-  );
+  const rosterSource: DataSourceStatus = roster.status === 'ok' ? 'live' : roster.status;
+  const isOnRoster = roster.status === 'ok' ? roster.value.onRoster : true;
+  const isS1TheoryOnly = roster.status === 'ok' ? roster.value.onS1TheoryRoster : false;
 
   return {
     endorsements,
@@ -69,7 +59,12 @@ export async function loadEligibilityData(
     famsForFir,
     isOnRoster,
     isS1TheoryOnly,
-    t2AfisEndorsements,
-    missingCourses,
+    afisEndorsement: afis.afisEndorsement,
+    missingCourses: courses.missing,
+    sources: {
+      roster: rosterSource,
+      courses: courses.status,
+      afis: afis.source,
+    },
   };
 }

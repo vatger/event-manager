@@ -1,28 +1,33 @@
-import { RuleInput, RuleResult } from '../types';
+import { RuleInput, RuleResult, levelRank } from '../types';
 
 /**
  * AFIS / T2 Endorsement Rule.
- * If the airport requires an AFIS endorsement (gcapStatus === "AFIS"), the user must hold
- * a corresponding T2/AFIS endorsement.
- * Currently uses mock data (t2AfisEndorsements is always empty) – the rule is permissive
- * until real T2 API data is available, adding a restriction note instead of blocking.
+ * At AFIS airports (gcapStatus === "AFIS") the AFIS station and every level below it
+ * require the EDXX_AFIS endorsement. APP and CTR are not AFIS positions.
  *
- * TODO: once real T2 endpoint is available, change this to return { allowed: false } when
- * the endorsement is missing and remove the mock-pass behaviour.
+ * The status comes from the Login-Monitor (see afisService):
+ *   - granted → allowed
+ *   - missing → blocked
+ *   - unknown → allowed, but flagged as not verified so the roster editor sees it
  */
 export function afisRule(input: RuleInput): RuleResult {
-  const { policy, data } = input;
+  const { level, policy, data } = input;
 
   if (!policy.requiresAfis) {
     return { allowed: true };
   }
 
-  // Mock: t2AfisEndorsements is always empty for now – allow with restriction note
-  const hasAfis = data.t2AfisEndorsements.length > 0;
-  if (!hasAfis) {
-    // Permissive mock: allow but flag that AFIS data is not verified yet
-    return { allowed: true, restriction: 'AFIS Endorsement (nicht verifiziert)' };
+  if (levelRank(level) > levelRank(policy.afisLevel ?? 'TWR')) {
+    return { allowed: true };
   }
 
-  return { allowed: true };
+  switch (data.afisEndorsement) {
+    case 'granted':
+    case 'notRequired':
+      return { allowed: true };
+    case 'missing':
+      return { allowed: false, blockReason: 'AFIS Endorsement fehlt' };
+    default:
+      return { allowed: true, restriction: 'AFIS Endorsement (nicht verifiziert)' };
+  }
 }

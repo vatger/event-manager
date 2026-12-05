@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
+import { clearLoginMonitorCache } from "@/lib/loginMonitor/client";
 
 type CacheEntry<T> = {
   data: T;
@@ -97,6 +98,8 @@ export async function invalidateCache(key: string): Promise<void> {
 export async function invalidateAllCaches(): Promise<void> {
   await prisma.eventSignupCache.deleteMany({});
   memoryCache.clear();
+  // Roster/Kurse/AFIS sollen nach einem Refresh ebenfalls frisch geholt werden
+  clearLoginMonitorCache();
   console.log(`[CACHE CLEAR] All caches cleared`);
 }
 

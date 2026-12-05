@@ -20,6 +20,13 @@ export interface AirportPolicy {
   s1TwrAllowed: boolean;
   /** Maximum level allowed for S1-theory-only controllers (if applicable) */
   s1TheoryMaxLevel?: AirportLevel;
+  /**
+   * Callsign der AFIS-Station (z. B. "EDXY_TWR"), wenn requiresAfis gesetzt ist.
+   * Gegen diese Station prüft der Login-Monitor das AFIS-Endorsement.
+   */
+  afisStation?: string;
+  /** Ebene der AFIS-Station (TWR oder GND); bis zu dieser Ebene gilt die AFIS-Pflicht */
+  afisLevel?: AirportLevel;
   /** Required course IDs per level (keyed by AirportLevel) */
   requiredCourses?: Partial<Record<AirportLevel, string[]>>;
 }
@@ -45,7 +52,25 @@ export interface RuleResult {
   blockReason?: string;
 }
 
-/** All training + mock data needed by the engine */
+/**
+ * Herkunft eines Datums aus dem Login-Monitor.
+ *  - live:        echte Antwort des Login-Monitors
+ *  - disabled:    Login-Monitor nicht konfiguriert → großzügiger Standard
+ *  - unavailable: Login-Monitor nicht erreichbar → großzügiger Standard
+ *  - notRequired: für diesen Flughafen nicht nötig (nur AFIS)
+ */
+export type DataSourceStatus = 'live' | 'disabled' | 'unavailable' | 'notRequired';
+
+/**
+ * AFIS-Endorsement laut Login-Monitor.
+ *  - granted / missing: sicher bekannt
+ *  - unknown: nicht prüfbar (Login-Monitor aus, oder seine Prüfung scheitert vorher
+ *    an etwas anderem, z. B. einem fehlenden Kurs)
+ *  - notRequired: Flughafen ist kein AFIS-Platz
+ */
+export type AfisEndorsementStatus = 'granted' | 'missing' | 'unknown' | 'notRequired';
+
+/** All training + login-monitor data needed by the engine */
 export interface EligibilityData {
   /** T1 endorsements (e.g. "EDDM_TWR", "EDDM_APP") – for this airport/FIR */
   endorsements: string[];
@@ -57,14 +82,23 @@ export interface EligibilityData {
   relevantSoloPositions: string[];
   /** Familiarization sectors for the relevant FIR */
   famsForFir: string[];
-  /** Whether the user is on the active roster (mock: always true) */
+  /** Whether the user is on the active roster (Login-Monitor; true if unknown) */
   isOnRoster: boolean;
-  /** Whether the user is on the S1-theory-only roster (mock: always false) */
+  /**
+   * Whether the user is on the S1-theory-only roster (Login-Monitor; false if unknown).
+   * Wie im Login-Monitor greift das nur zusammen mit S1-Rating (siehe s1TheoryRule).
+   */
   isS1TheoryOnly: boolean;
-  /** T2/AFIS endorsement identifiers for the user (mock: empty) */
-  t2AfisEndorsements: string[];
-  /** Missing required course IDs per level (mock: empty) */
+  /** AFIS/T2 endorsement status for this airport (Login-Monitor) */
+  afisEndorsement: AfisEndorsementStatus;
+  /** Names of missing required Moodle courses per level (Login-Monitor) */
   missingCourses: Partial<Record<AirportLevel, string[]>>;
+  /** Woher Roster, Kurse und AFIS stammen – für Debug-Ansicht und Logs */
+  sources: {
+    roster: DataSourceStatus;
+    courses: DataSourceStatus;
+    afis: DataSourceStatus;
+  };
 }
 
 /** Per-level evaluation detail (for debug / Roster Editor) */

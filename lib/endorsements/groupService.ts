@@ -9,7 +9,7 @@ export class GroupService {
     const { user, event } = params;
 
     const policy = await buildAirportPolicy(event.airport, event.fir);
-    const data = await loadEligibilityData(user.userCID, policy);
+    const data = await loadEligibilityData(user, policy);
 
     const { maxAllowedGroup, allowedLevels, restrictions, reasonsPerLevel } =
       EligibilityEngine.evaluate(user, policy, data);

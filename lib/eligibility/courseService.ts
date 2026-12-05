@@ -1,3 +1,6 @@
+import { getCourseStatus } from '@/lib/loginMonitor/client';
+import { AirportLevel, DataSourceStatus } from './types';
+
 const COURSES_JSON_URL =
   'https://raw.githubusercontent.com/VATGER-ATD/required-courses/main/courses.json';
 
@@ -18,6 +21,7 @@ interface CourseEntry {
   fir: string;
 }
 
+/** Nur für die Kursnamen – ob sie bestanden sind, sagt der Login-Monitor. */
 async function fetchCoursesJson(): Promise<CourseEntry[]> {
   if (cachedCoursesJson && Date.now() < coursesCacheExpiry) return cachedCoursesJson;
 
@@ -29,73 +33,73 @@ async function fetchCoursesJson(): Promise<CourseEntry[]> {
   return cachedCoursesJson;
 }
 
-/**
- * Check whether the user has completed a moodle quiz activity.
- * Returns true (= complete / no restriction) when:
- *   - the VATGER_API env var is not configured (graceful degradation), or
- *   - the API call fails for any reason.
- */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- Parameter für die auskommentierte Moodle-Abfrage
-async function isCourseComplete(moduleId: string, userCID: number): Promise<boolean> {
-  // const base = process.env.VATGER_API;
-  // if (!base) return true;
+/** Ebene einer Station anhand des Suffixes; DEP zählt wie im Login-Monitor als APP. */
+function levelOfStation(station: string): AirportLevel | null {
+  const suffix = station.split('_').at(-1);
+  switch (suffix) {
+    case 'DEL':
+    case 'GND':
+    case 'TWR':
+    case 'APP':
+    case 'CTR':
+      return suffix;
+    case 'DEP':
+      return 'APP';
+    default:
+      return null;
+  }
+}
 
-  // const token = process.env.VATGER_API_TOKEN;
-  // if (!token) return true;
-
-  // const url = `${base}moodle/activity/${moduleId}/user/${userCID}/completion`;
-
-  // try {
-  //   const res = await fetch(url, {
-  //     headers: { Authorization: `Token ${token}` },
-  //   });
-  //   if (!res.ok) return true;
-  //   const data = (await res.json()) as { isoverallcomplete?: boolean };
-  //   return data.isoverallcomplete === true;
-  // } catch (error) {
-  //   // Network error or parse error – don't penalise the controller
-  //   console.error(`Course completion check failed for module ${moduleId}, CID ${userCID}:`, error);
-  //   return true;
-  // }
-  return false
+export interface MissingCoursesResult {
+  status: DataSourceStatus;
+  /** Namen der noch fehlenden Kurse je Ebene; leer, wenn alles bestanden oder unbekannt */
+  missing: Partial<Record<AirportLevel, string[]>>;
 }
 
 /**
- * Return the names of required courses for a given station callsign that the user
- * has NOT yet completed.  An empty list means nothing to report.
+ * Fehlende Moodle-Kurse eines Controllers für einen Flughafen, je Ebene.
  *
- * @param callsign - e.g. "EDLW_TWR" (built as `${airport}_${level}` by the data loader)
- * @param userCID  - VATSIM CID of the controller
+ * Der Login-Monitor meldet je Station aus der required-courses-Liste, ob alle
+ * Kurse bestanden sind. Eine Station gehört wie im Login-Monitor (split_compare)
+ * zum Flughafen, wenn Präfix und Suffix passen: "EDDF_N_APP" zählt für EDDF/APP.
+ *
+ * Ist der Login-Monitor nicht konfiguriert oder nicht erreichbar, werden keine
+ * Kurse gemeldet – der Status sagt dann, dass das nicht geprüft wurde.
  */
-export async function getIncompleteCourseNames(
-  callsign: string,
+export async function getMissingCoursesByLevel(
+  airport: string,
   userCID: number
-): Promise<string[]> {
-  let all: CourseEntry[];
-  try {
-    all = await fetchCoursesJson();
-  } catch {
-    // Graceful degradation: if we cannot fetch the course list, add no restrictions
-    return [];
+): Promise<MissingCoursesResult> {
+  const status = await getCourseStatus(userCID);
+  if (status.status !== 'ok') {
+    return { status: status.status, missing: {} };
   }
 
-  const entry = all.find((e) => e.station === callsign);
-  if (!entry) return [];
-
-  const results = await Promise.all(
-    entry.courses.map(async (course) => {
-      // Extract the Moodle activity module ID from the URL query string (?id=1269)
-      let moduleId: string | null;
-      try {
-        moduleId = new URL(course.link).searchParams.get('id');
-      } catch {
-        moduleId = null;
-      }
-      if (!moduleId) return null;
-      const complete = await isCourseComplete(moduleId, userCID);
-      return complete ? null : course.name;
-    })
+  const icao = airport.toUpperCase();
+  const unmet = status.value.filter(
+    (s) => !s.courseRequirementsMet && s.station.split('_')[0] === icao
   );
+  if (unmet.length === 0) return { status: 'live', missing: {} };
 
-  return results.filter((n): n is string => n !== null);
+  // Kursnamen sind nur Beiwerk: Fehlt die Liste, nennen wir die Station.
+  let entries: CourseEntry[] = [];
+  try {
+    entries = await fetchCoursesJson();
+  } catch (err) {
+    console.warn('[courses] required-courses JSON nicht abrufbar:', err);
+  }
+
+  const missing: Partial<Record<AirportLevel, string[]>> = {};
+  for (const s of unmet) {
+    const level = levelOfStation(s.station);
+    if (!level) continue;
+    const entry = entries.find((e) => e.station.toUpperCase() === s.station);
+    const names = entry?.courses.map((c) => c.name).filter(Boolean) ?? [];
+    const list = (missing[level] ??= []);
+    for (const name of names.length > 0 ? names : [`Moodle-Kurse für ${s.station}`]) {
+      if (!list.includes(name)) list.push(name);
+    }
+  }
+
+  return { status: 'live', missing };
 }

@@ -1,15 +1,19 @@
 import { RuleInput, RuleResult, levelRank } from '../types';
 
+/** VATSIM-Ratingwert für S1 */
+const S1 = 2;
+
 /**
- * S1-Theory Gatekeeper Rule.
- * If the user is on the S1-theory-only roster and the airport has no s1TheoryMaxLevel policy
- * (or the requested level exceeds it), the level is blocked.
- * Currently uses mock data (isS1TheoryOnly is always false) – replace when real API is available.
+ * S1-Theory Rule.
+ * Controllers on the S1-theory-only roster (Login-Monitor) who hold an S1 rating may only
+ * staff stations flagged s1_theory in the datahub. Like the Login-Monitor, the rule only
+ * applies together with the S1 rating – the theory roster alone decides nothing.
+ * Per level: blocked when the airport has no s1_theory station or the level exceeds it.
  */
 export function s1TheoryRule(input: RuleInput): RuleResult {
-  const { data, policy, level } = input;
+  const { data, policy, level, user } = input;
 
-  if (!data.isS1TheoryOnly) {
+  if (!data.isS1TheoryOnly || user.rating !== S1) {
     return { allowed: true };
   }
 

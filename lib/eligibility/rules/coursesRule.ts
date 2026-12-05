@@ -2,10 +2,10 @@ import { RuleInput, RuleResult } from '../types';
 
 /**
  * Required Courses Rule.
- * If any mandatory courses for the requested level have not been completed by the user,
- * a restriction string is added (but the level is NOT blocked).
- * This matches the soft-enforcement policy: the controller may still be assigned,
- * but the roster editor sees the outstanding test as a restriction.
+ * If mandatory Moodle courses for the requested level are not passed (Login-Monitor),
+ * a restriction string is added, but the level is NOT blocked.
+ * Soft enforcement: the controller can still pass the course before the event,
+ * and the roster editor sees the outstanding course as a restriction.
  */
 export function coursesRule(input: RuleInput): RuleResult {
   const { level, data } = input;
@@ -14,7 +14,7 @@ export function coursesRule(input: RuleInput): RuleResult {
   if (missing.length > 0) {
     return {
       allowed: true,
-      // restriction: `Test nicht abgeschlossen: ${missing.join(', ')}`,
+      restriction: `Moodle-Kurs offen: ${missing.join(', ')}`,
     };
   }
 
