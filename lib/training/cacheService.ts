@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { prisma } from '@/lib/prisma'
-import { EndoTrainingResponse, SoloTrainingResponse, FamiliarizationResponse } from '../endorsements/types'
+import type { Prisma } from '@prisma/client'
 import { invalidateAllCaches } from '../cache/cacheManager'
 
 type SoloApiItem = {
@@ -34,63 +34,183 @@ function requireEnv(name: string): string {
   return v
 }
 
-export async function refreshTrainingCache() {
+/** Wartezeit vor dem 2. und 3. Versuch */
+const RETRY_DELAYS_MS = [3_000, 10_000]
+/** Einzelner Versuch; der Proxy des Trainingssystems bricht meist schon vorher mit 504 ab */
+const REQUEST_TIMEOUT_MS = 60_000
+
+/**
+ * Lohnt sich ein neuer Versuch? Ja bei Netzwerkfehlern, Timeouts und
+ * 502/503/504 – also wenn der Dienst nur zu langsam oder kurz weg war.
+ * Nein bei 4xx (Token, URL), das wird durch Wiederholen nicht besser.
+ */
+function isRetryable(err: unknown): boolean {
+  if (!axios.isAxiosError(err)) return false
+  const status = err.response?.status
+  if (status === undefined) return true
+  return status === 502 || status === 503 || status === 504
+}
+
+function describeError(err: unknown): string {
+  if (axios.isAxiosError(err)) {
+    return err.response ? `HTTP ${err.response.status}` : (err.code ?? err.message)
+  }
+  return err instanceof Error ? err.message : String(err)
+}
+
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
+
+/**
+ * Holt eine Liste vom Trainingssystem, mit bis zu zwei Wiederholungen.
+ *
+ * Die Familiarisierungen prüfen dort seit den Subfamiliarisierungen bei jedem
+ * Aufruf Moodle-Abschlüsse; mit kaltem Moodle-Cache läuft das in den 504 des
+ * Proxys. Der Fehlversuch wärmt den Cache aber an, ein zweiter klappt meist.
+ */
+export async function fetchTrainingList<T>(
+  url: string,
+  headers: Record<string, string>,
+  delays: number[] = RETRY_DELAYS_MS
+): Promise<T[]> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const resp = await axios.get<{ data: T[] }>(url, { headers, timeout: REQUEST_TIMEOUT_MS })
+      if (!Array.isArray(resp.data?.data)) throw new Error('Antwort ohne data-Liste')
+      return resp.data.data
+    } catch (err) {
+      if (attempt >= delays.length || !isRetryable(err)) {
+        const tries = attempt + 1
+        throw new Error(`${describeError(err)}${tries > 1 ? ` nach ${tries} Versuchen` : ''}`)
+      }
+      console.warn(`[TrainingCache] ${describeError(err)}, neuer Versuch in ${delays[attempt] / 1000}s`)
+      await sleep(delays[attempt])
+    }
+  }
+}
+
+export type TrainingSource = 'solos' | 'endorsements' | 'familiarizations'
+
+const SOURCE_LABEL: Record<TrainingSource, string> = {
+  solos: 'Solos',
+  endorsements: 'Endorsements',
+  familiarizations: 'Familiarisierungen',
+}
+
+export class TrainingCacheRefreshError extends Error {
+  constructor(
+    public readonly failed: Partial<Record<TrainingSource, string>>,
+    public readonly updated: Partial<Record<TrainingSource, number>>
+  ) {
+    const failedText = Object.entries(failed)
+      .map(([k, v]) => `${SOURCE_LABEL[k as TrainingSource]}: ${v}`)
+      .join('; ')
+    const updatedText = Object.keys(updated).map(k => SOURCE_LABEL[k as TrainingSource]).join(', ')
+    super(
+      `Trainingssystem nicht vollständig abrufbar (${failedText}). ` +
+        (updatedText ? `Aktualisiert: ${updatedText}; der Rest behält den alten Stand.` : 'Der alte Stand bleibt erhalten.')
+    )
+    this.name = 'TrainingCacheRefreshError'
+  }
+}
+
+/**
+ * Aktualisiert Solos, Endorsements und Familiarisierungen aus dem Trainingssystem.
+ *
+ * Jede Quelle wird für sich ersetzt: Fällt eine aus, bleibt nur deren alter
+ * Stand stehen, die anderen werden trotzdem aktualisiert. Danach wirft die
+ * Funktion einen TrainingCacheRefreshError, damit Cron-Übersicht und Admin-
+ * Knopf den Fehler zeigen, und lastUpdated bleibt unverändert.
+ */
+export async function refreshTrainingCache(options?: { retryDelaysMs?: number[] }) {
   const token = requireEnv('TRAINING_API_TOKEN')
   const solosUrl = requireEnv('TRAINING_API_SOLOS_URL')
   const endoUrl = requireEnv('TRAINING_API_ENDORSEMENTS_URL')
   const famsUrl = requireEnv('TRAINING_API_FAMILIARIZATIONS_URL')
 
   const headers = { Authorization: `Bearer ${token}` }
+  const delays = options?.retryDelaysMs ?? RETRY_DELAYS_MS
 
-  const [solosResp, endoResp, famsResp] = await Promise.all([
-    axios.get<{ success?: boolean; data: SoloApiItem[] }>(solosUrl, { headers }),
-    axios.get<{ success?: boolean; data: EndorsementApiItem[] }>(endoUrl, { headers }),
-    axios.get<{success?: boolean; data: FamiliarizationApiItem[]}>(famsUrl, { headers })
+  const [solosRes, endoRes, famsRes] = await Promise.allSettled([
+    fetchTrainingList<SoloApiItem>(solosUrl, headers, delays),
+    fetchTrainingList<EndorsementApiItem>(endoUrl, headers, delays),
+    fetchTrainingList<FamiliarizationApiItem>(famsUrl, headers, delays),
   ])
 
   const now = new Date()
+  const failed: Partial<Record<TrainingSource, string>> = {}
+  const updated: Partial<Record<TrainingSource, number>> = {}
+  const writes: Prisma.PrismaPromise<unknown>[] = []
 
-  const solosData = (solosResp.data as SoloTrainingResponse).data as SoloApiItem[]
-  const endoData = (endoResp.data as EndoTrainingResponse).data as EndorsementApiItem[]
-  const famsData = (famsResp.data as FamiliarizationResponse).data as FamiliarizationApiItem[]
+  if (solosRes.status === 'fulfilled') {
+    const rows = solosRes.value.map(s => ({
+      userCID: s.userCid,
+      position: s.position,
+      expiry: new Date(s.expireAt),
+      createdAt: new Date(s.createdAt),
+      fetchedAt: now
+    }))
+    writes.push(prisma.trainingSoloCache.deleteMany({}), prisma.trainingSoloCache.createMany({ data: rows }))
+    updated.solos = rows.length
+  } else {
+    failed.solos = describeError(solosRes.reason)
+  }
 
-  const soloRows = solosData.map(s => ({
-    userCID: s.userCid,
-    position: s.position,
-    expiry: new Date(s.expireAt),
-    createdAt: new Date(s.createdAt),
-    fetchedAt: now
-  }))
+  if (endoRes.status === 'fulfilled') {
+    const rows = endoRes.value.map(e => ({
+      userCID: e.userCid,
+      position: e.position,
+      createdAt: new Date(e.createdAt),
+      fetchedAt: now
+    }))
+    writes.push(prisma.trainingEndorsementCache.deleteMany({}), prisma.trainingEndorsementCache.createMany({ data: rows }))
+    updated.endorsements = rows.length
+  } else {
+    failed.endorsements = describeError(endoRes.reason)
+  }
 
-  const endoRows = endoData.map(e => ({
-    userCID: e.userCid,
-    position: e.position,
-    createdAt: new Date(e.createdAt),
-    fetchedAt: now
-  }))
+  if (famsRes.status === 'fulfilled') {
+    const rows = famsRes.value.map(f => ({
+      userCID: parseInt(f.vatsim_id, 10),
+      sectorName: f.sector,
+      sectorFir: f.fir,
+      fetchedAt: now
+    }))
+    writes.push(
+      prisma.trainingFamiliarizationCache.deleteMany({}),
+      prisma.trainingFamiliarizationCache.createMany({ data: rows })
+    )
+    updated.familiarizations = rows.length
+  } else {
+    failed.familiarizations = describeError(famsRes.reason)
+  }
 
-  const famRows = famsData.map(f => ({
-    userCID: parseInt(f.vatsim_id, 10),
-    sectorName: f.sector,
-    sectorFir: f.fir,
-    fetchedAt: now
-  }))
+  const complete = Object.keys(failed).length === 0
+  if (complete) {
+    writes.push(
+      prisma.trainingCacheMetadata.upsert({
+        where: { id: 1 },
+        create: { id: 1, lastUpdated: now, forceUpdate: false },
+        update: { lastUpdated: now, forceUpdate: false }
+      })
+    )
+  }
 
-  await prisma.$transaction([
-    prisma.trainingSoloCache.deleteMany({}),
-    prisma.trainingEndorsementCache.deleteMany({}),
-    prisma.trainingFamiliarizationCache.deleteMany({}),
-    prisma.trainingSoloCache.createMany({ data: soloRows }),
-    prisma.trainingEndorsementCache.createMany({ data: endoRows }),
-    prisma.trainingFamiliarizationCache.createMany({ data: famRows }),
-    prisma.trainingCacheMetadata.upsert({
-      where: { id: 1 },
-      create: { id: 1, lastUpdated: now, forceUpdate: false },
-      update: { lastUpdated: now, forceUpdate: false }
-    })
-  ])
-  await invalidateAllCaches()
-  return { solos: soloRows.length, endorsements: endoRows.length, familiarizations: famRows.length }
+  if (writes.length > 0) {
+    await prisma.$transaction(writes)
+    await invalidateAllCaches()
+  }
+
+  if (!complete) {
+    const error = new TrainingCacheRefreshError(failed, updated)
+    console.error(`[TrainingCache] ${error.message}`)
+    throw error
+  }
+
+  return {
+    solos: updated.solos ?? 0,
+    endorsements: updated.endorsements ?? 0,
+    familiarizations: updated.familiarizations ?? 0
+  }
 }
 
 export async function ensureTrainingCacheFreshness(options?: { force?: boolean }) {
