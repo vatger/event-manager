@@ -46,8 +46,6 @@ export default function AirportSubscriptionsDialog({
           <DialogTitle>Meine Flughäfen</DialogTitle>
           <DialogDescription>
             Geht an einem dieser Flughäfen ein Event in die Anmeldung, bekommst du eine Nachricht.
-            Kurz vor Anmeldeschluss erinnern wir dich noch einmal, falls du dich weder angemeldet
-            noch abgesagt hast.
           </DialogDescription>
         </DialogHeader>
 
