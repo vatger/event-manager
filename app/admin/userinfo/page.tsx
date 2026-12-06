@@ -18,6 +18,7 @@ import { format } from 'date-fns';
 import { de } from 'date-fns/locale';
 import { useUser } from '@/hooks/useUser';
 import { ControllerLookup } from './_components/ControllerLookup';
+import { LoginMonitorCard } from './_components/LoginMonitorCard';
 import { CharLimitHint } from '@/components/CharLimitHint';
 import { USER_COMMENT_MAX } from '@/lib/users/userComments';
 
@@ -530,6 +531,9 @@ export default function UserInfoPage() {
               )}
             </CardContent>
           </Card>
+
+          {/* Roster & Moodle-Tests aus dem Login-Monitor – lädt für sich */}
+          {urlCid && <LoginMonitorCard cid={urlCid} rating={data.rating} />}
         </div>
       )}
 

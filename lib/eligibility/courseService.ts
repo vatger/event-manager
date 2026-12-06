@@ -33,6 +33,24 @@ async function fetchCoursesJson(): Promise<CourseEntry[]> {
   return cachedCoursesJson;
 }
 
+/**
+ * Kursnamen je Station aus der required-courses-Liste, z. B. { "EDDF_TWR": ["Frankfurt TWR"] }.
+ * Liefert null, wenn die Liste nicht abrufbar ist.
+ */
+export async function getRequiredCourseNames(): Promise<Record<string, string[]> | null> {
+  try {
+    const entries = await fetchCoursesJson();
+    const byStation: Record<string, string[]> = {};
+    for (const e of entries) {
+      byStation[e.station.toUpperCase()] = e.courses.map((c) => c.name).filter(Boolean);
+    }
+    return byStation;
+  } catch (err) {
+    console.warn('[courses] required-courses JSON nicht abrufbar:', err);
+    return null;
+  }
+}
+
 /** Ebene einer Station anhand des Suffixes; DEP zählt wie im Login-Monitor als APP. */
 function levelOfStation(station: string): AirportLevel | null {
   const suffix = station.split('_').at(-1);
