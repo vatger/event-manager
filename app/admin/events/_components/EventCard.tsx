@@ -121,7 +121,12 @@ export function EventCard({ event, onEdit, onDelete, onOpenSignup, onCloseSignup
         <div className="space-y-2 text-sm">
           <div className="flex items-center gap-2 text-muted-foreground">
             <Users className="w-4 h-4" />
-            <span>{event.registrations} Anmeldungen</span>
+            <span>
+              {event.registrations} Anmeldungen
+              {event.status === "PLANNING" && (event.absences ?? 0) > 0 && (
+                <span className={`${event.absences! >= 10 && "text-destructive"} font-medium`}> / {event.absences} N/A</span>
+              )}
+            </span>
           </div>
 
           <div className="flex items-center gap-2 text-muted-foreground pb-2">

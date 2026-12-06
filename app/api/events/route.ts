@@ -72,6 +72,7 @@ export async function GET(req: Request) {
         signups: {
           where: { deletedAt: null },
         },
+        absences: true,
         },
       },
       responsibles: { include: { user: { select: { cid: true, name: true } } } },
@@ -99,6 +100,7 @@ export async function GET(req: Request) {
     const result = events.map(({ _count, responsibles, ...event }) => ({
       ...event,
       registrations: _count?.signups ?? 0,
+      absences: _count?.absences ?? 0,
       responsibles: responsibles.map((r) => r.user),
       ...(signedSet ? { isSignedUp: signedSet.has(event.id) } : {}),
     }));
