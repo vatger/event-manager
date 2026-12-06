@@ -37,6 +37,7 @@ import {
   AbsenceReportButton,
   useEventAbsence,
 } from "@/components/EventAbsenceControl";
+import { ABSENCE_REPORT_STATUSES } from "@/lib/events/eventAbsence";
 import {
   eventAirportList,
   eventStatusDisplay,
@@ -101,15 +102,16 @@ export default function EventPage() {
   const eventId = event?.id ?? id;
   const { loading: signupLoading, isSignedUp, signupData, refetch } = useEventSignup(eventId, Number(userCID));
 
-  // N/A-Meldung: nur relevant, solange man nicht (aktiv) angemeldet ist und
-  // die Anmeldephase läuft
+  // N/A-Meldung: nur relevant, solange man nicht (aktiv) angemeldet ist –
+  // schon ab „Planung“, damit das Eventteam früh sieht, wer nicht kann
   const activelySignedUp = isSignedUp && !signupData?.deletedAt;
   const absence = useEventAbsence(
     event ? Number(event.id) : null,
     !!session &&
       !signupLoading &&
       !activelySignedUp &&
-      (event?.status === "SIGNUP_OPEN" || event?.status === "SIGNUP_CLOSED")
+      !!event &&
+      (ABSENCE_REPORT_STATUSES as readonly string[]).includes(event.status)
   );
 
   const startTime = event?.startTime;
@@ -340,7 +342,9 @@ export default function EventPage() {
           <div className="w-full shrink-0 space-y-2 lg:w-56">
             {actionButton}
             {absence.absent ? (
-              <AbsenceNotice />
+              <AbsenceNotice
+                onWithdraw={event.status === "PLANNING" ? absence.withdraw : undefined}
+              />
             ) : (
               absence.absent === false &&
               absence.canReport && (

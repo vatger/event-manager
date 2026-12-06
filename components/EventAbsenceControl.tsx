@@ -33,6 +33,8 @@ export interface EventAbsenceState {
   canReport: boolean;
   /** Nach erfolgreichem Melden */
   markAbsent: () => void;
+  /** Meldung zurücknehmen (vor Anmeldestart, wenn man sich noch nicht anmelden kann) */
+  withdraw: () => Promise<void>;
 }
 
 /**
@@ -63,16 +65,49 @@ export function useEventAbsence(eventId: number | null, enabled: boolean): Event
     void load();
   }, [load]);
 
-  return { absent, canReport, markAbsent: () => setAbsent(true) };
+  const withdraw = useCallback(async () => {
+    if (!eventId) return;
+    try {
+      const res = await fetch(`/api/events/${eventId}/absence`, { method: "DELETE" });
+      if (!res.ok) throw new Error();
+      setAbsent(false);
+      toast.success("N/A-Meldung zurückgenommen");
+    } catch {
+      toast.error("Zurücknehmen fehlgeschlagen");
+    }
+  }, [eventId]);
+
+  return { absent, canReport, markAbsent: () => setAbsent(true), withdraw };
 }
 
-/** Schlichter Hinweis unter „Doch anmelden“ */
-export function AbsenceNotice() {
+/**
+ * Schlichter Hinweis unter „Doch anmelden“. Vor Anmeldestart gibt es noch
+ * kein „Doch anmelden“ – dann lässt sich die Meldung hier zurücknehmen.
+ */
+export function AbsenceNotice({ onWithdraw }: { onWithdraw?: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
   return (
-    <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
-      <CalendarX2 className="h-4 w-4 shrink-0" />
-      Du hast dich als N/A gemeldet
-    </p>
+    <div className="space-y-1 text-center">
+      <p className="flex items-center justify-center gap-1.5 text-sm text-muted-foreground">
+        <CalendarX2 className="h-4 w-4 shrink-0" />
+        Du hast dich als N/A gemeldet
+      </p>
+      {onWithdraw && (
+        <Button
+          variant="link"
+          size="sm"
+          className="h-auto p-0 text-xs text-muted-foreground"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            await onWithdraw();
+            setBusy(false);
+          }}
+        >
+          Doch dabei? Zurücknehmen
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -122,7 +157,7 @@ export function AbsenceReportButton({
             <AlertDialogTitle>Als „Not available“ melden</AlertDialogTitle>
             <AlertDialogDescription>
               Das Eventteam sieht so, dass du zu diesem Termin nicht kannst. Anmelden kannst du
-              dich trotzdem jederzeit.
+              dich trotzdem jederzeit, sobald die Anmeldung offen ist.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="space-y-2">

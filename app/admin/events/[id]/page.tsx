@@ -82,6 +82,8 @@ export default function EventOverviewPage() {
   const [signups, setSignups] = useState<Signup[]>([]);
   const [tasks, setTasks] = useState<EventTask[]>([]);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+  // N/A-Meldungen – null, wenn nicht abrufbar (fehlende Rechte)
+  const [absenceCount, setAbsenceCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [updating, setUpdating] = useState(false);
   const [responsibleSearch, setResponsibleSearch] = useState("");
@@ -94,11 +96,12 @@ export default function EventOverviewPage() {
   const loadEventData = useCallback(async () => {
     setLoading(true);
     try {
-      const [eventRes, signupsRes, tasksRes, teamRes] = await Promise.all([
+      const [eventRes, signupsRes, tasksRes, teamRes, absencesRes] = await Promise.all([
         fetch(`/api/events/${eventId}`),
         fetch(`/api/events/${eventId}/signup`),
         fetch(`/api/events/${eventId}/tasks`),
         fetch(`/api/events/${eventId}/team`),
+        fetch(`/api/events/${eventId}/absences`),
       ]);
 
       if (!eventRes.ok || !signupsRes.ok) throw new Error("Fehler beim Laden");
@@ -112,6 +115,12 @@ export default function EventOverviewPage() {
 
       if (tasksRes.ok) setTasks(await tasksRes.json());
       if (teamRes.ok) setTeamMembers(await teamRes.json());
+      if (absencesRes.ok) {
+        const data = await absencesRes.json();
+        setAbsenceCount(Array.isArray(data.absences) ? data.absences.length : null);
+      } else {
+        setAbsenceCount(null);
+      }
     } catch (error) {
       console.error("Fehler:", error);
       toast.error("Fehler beim Laden der Event-Daten");
@@ -651,7 +660,10 @@ export default function EventOverviewPage() {
             <Users className="h-4 w-4 mr-2" />
             <div className="text-left">
               <div className="font-medium text-sm">Anmeldungen</div>
-              <div className="text-xs text-muted-foreground">{stats.totalSignups} Controller</div>
+              <div className="text-xs text-muted-foreground">
+                {stats.totalSignups} Controller
+                {absenceCount !== null && absenceCount > 0 && ` · ${absenceCount} N/A`}
+              </div>
             </div>
           </Link>
         </Button>
