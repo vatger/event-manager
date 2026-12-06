@@ -57,7 +57,7 @@ export default function EmailNotificationToggle() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuLabel>Benachrichtigungen</DropdownMenuLabel>
+        <DropdownMenuLabel>Benachrichtigungen per</DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem className="flex justify-between items-center">
           <span className="text-sm">E-Mail</span>
